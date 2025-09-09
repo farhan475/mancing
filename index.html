@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fishing Book Hunt – Diagonal Rod (Backend-compatible)</title>
+    <style>
+      :root {
+        --bg: #0b1020;
+        --bg2: #0e1530;
+        --water: #0f1e40;
+        --accent: #4fe3d0;
+        --accent-ink: #062925;
+        --ui: #e7f2ff;
+        --muted: #b5c6e0;
+        --danger: #ff6b6b;
+        --glass: rgba(255, 255, 255, 0.08);
+        --glass-brd: rgba(255, 255, 255, 0.22);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: radial-gradient(
+          1200px 800px at 70% -10%,
+          #1c2b55 0%,
+          var(--bg) 45%,
+          var(--bg2) 100%
+        );
+        color: var(--ui);
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto,
+          Helvetica, Arial;
+      }
+      .game-wrap {
+        position: relative;
+        max-width: 1100px;
+        aspect-ratio: 16/9;
+        margin: 24px auto;
+        border-radius: 20px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.03),
+          rgba(255, 255, 255, 0.01)
+        );
+      }
+
+      /* Water + splash */
+      .water {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 40%;
+        background: linear-gradient(180deg, #10244e 0%, var(--water) 60%);
+        overflow: hidden;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        z-index: 1;
+      }
+      .water::before,
+      .water::after {
+        content: "";
+        position: absolute;
+        left: -50%;
+        width: 200%;
+        height: 140%;
+        top: -40%;
+        background: radial-gradient(
+            closest-side,
+            rgba(255, 255, 255, 0.14),
+            rgba(255, 255, 255, 0) 60%
+          )
+          0 0/120px 120px repeat;
+        opacity: 0.14;
+        animation: ripple 9s linear infinite;
+      }
+      .water::after {
+        opacity: 0.1;
+        animation-duration: 15s;
+        transform: rotate(6deg);
+      }
+      @keyframes ripple {
+        to {
+          transform: translateX(120px);
+        }
+      }
+      .splash-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .splash-ring {
+        position: absolute;
+        bottom: 40%;
+        width: 6px;
+        height: 6px;
+        border: 2px solid rgba(255, 255, 255, 0.55);
+        border-radius: 999px;
+        transform: translate(-50%, 0) scale(0.6);
+        opacity: 0.9;
+        animation: ring 1200ms ease-out forwards;
+      }
+      @keyframes ring {
+        to {
+          transform: translate(-50%, 0) scale(6);
+          opacity: 0;
+          border-color: rgba(255, 255, 255, 0.15);
+        }
+      }
+
+      /* Scene: diagonal rod at center-right */
+      .scene {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+      }
+      .rodWrap {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%) rotate(22deg);
+        width: 260px;
+        height: 260px;
+        pointer-events: none;
+      }
+      .rodWrap svg {
+        overflow: visible;
+      }
+      .rodWrap svg {
+        overflow: visible;
+      }
+
+      /* Legacy line element (kept for backend API compatibility, hidden) */
+      #line {
+        position: absolute;
+        left: 50%;
+        width: 2px;
+        background: linear-gradient(#e6f2ff, #b9c9d8);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+        display: none;
+      }
+
+      /* SVG line that always connects tip->hook */
+      .line-svg {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 3;
+        width: 100%;
+        height: 100%;
+      }
+      #linePath {
+        stroke: #cfd8dc;
+        stroke-width: 3;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.25));
+      }
+
+      /* Hook */
+      .hook {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        border: 2px solid #d7e5f5;
+        border-top: none;
+        border-right: none;
+        border-radius: 0 0 0 12px;
+        transform: rotate(-45deg);
+        z-index: 4;
+      }
+
+      /* Overlay */
+      .overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(0, 0, 0, 0.2),
+          rgba(0, 0, 0, 0.35)
+        );
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 12px;
+        z-index: 6;
+      }
+      .title {
+        font-weight: 800;
+        font-size: clamp(20px, 3vw, 32px);
+      }
+      .btn {
+        padding: 12px 22px;
+        border: none;
+        border-radius: 12px;
+        background: linear-gradient(180deg, var(--accent), #32c7b7);
+        color: var(--accent-ink);
+        font-weight: 800;
+        box-shadow: 0 10px 18px rgba(0, 0, 0, 0.35), 0 0 0 1px #2fd6c8 inset;
+        cursor: pointer;
+      }
+
+      /* HUD mini-game */
+      .hud {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 0 16px;
+        z-index: 5;
+      }
+      .bar {
+        width: min(680px, 92%);
+        height: 16px;
+        background: var(--glass);
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid var(--glass-brd);
+      }
+      .bar > div {
+        height: 100%;
+        width: 30%;
+        background-image: linear-gradient(90deg, #5dd8ee, #85f3c7),
+          repeating-linear-gradient(
+            45deg,
+            rgba(255, 255, 255, 0.17) 0 10px,
+            rgba(255, 255, 255, 0) 10px 20px
+          );
+        background-size: 100% 100%, 20px 20px;
+        animation: flow 3s linear infinite;
+        transition: width 0.08s linear;
+      }
+      @keyframes flow {
+        to {
+          background-position: 0 0, 20px 0;
+        }
+      }
+      .indicator {
+        position: relative;
+        width: min(720px, 94%);
+        height: 50px;
+        background: var(--glass);
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--glass-brd);
+      }
+      .target {
+        position: absolute;
+        top: 6px;
+        bottom: 6px;
+        width: 18%;
+        min-width: 60px;
+        border-radius: 12px;
+        background: radial-gradient(
+          200px 50px at 50% 40%,
+          #9ffcc1 0%,
+          #4edd7f 60%,
+          #21c464 100%
+        );
+      }
+      .stick {
+        position: absolute;
+        top: 4px;
+        bottom: 4px;
+        width: 10px;
+        border-radius: 6px;
+        background: linear-gradient(180deg, #ffe7a6, #ffc34d);
+      }
+
+      .book {
+        position: absolute;
+        top: 12%;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 132px;
+        height: 96px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #fdfcfb, #ecdec9);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 7;
+        cursor: pointer;
+      }
+      .book::before {
+        content: "";
+        position: absolute;
+        inset: 8px;
+        border-radius: 6px;
+        background: repeating-linear-gradient(
+          90deg,
+          #fff 0 18px,
+          #f6f2eb 18px 36px
+        );
+      }
+      .book::after {
+        content: "📘";
+        position: relative;
+        font-size: 34px;
+      }
+      .book::before {
+        content: "";
+        position: absolute;
+        inset: 8px;
+        border-radius: 6px;
+        background: repeating-linear-gradient(
+          90deg,
+          #fff 0 18px,
+          #f6f2eb 18px 36px
+        );
+      }
+      .book::after {
+        content: "📘";
+        position: relative;
+        font-size: 34px;
+      }
+      .bounce {
+        animation: bounce 620ms ease-out 1;
+      }
+      @keyframes bounce {
+        0% {
+          transform: translate(-50%, -12px);
+        }
+        40% {
+          transform: translate(-50%, 0);
+        }
+        65% {
+          transform: translate(-50%, -8px);
+        }
+        100% {
+          transform: translate(-50%, 0);
+        }
+      }
+
+      .msg {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: clamp(18px, 3vw, 28px);
+      }
+      .msg.fail {
+        color: var(--danger);
+      }
+
+      .modal {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(2px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 10000;
+        pointer-events: auto;
+      }
+      .sheet {
+        width: min(820px, 96%);
+        max-height: 80vh;
+        background: #ffffff;
+        color: #212121;
+        border-radius: 14px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+        overflow: auto;
+        border: 1px solid #eef1f5;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+      }
+      .sheet header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 16px;
+        border-bottom: 1px solid #eef1f5;
+        position: sticky;
+        top: 0;
+        background: #fff;
+      }
+      .sheet .content {
+        padding: 18px 20px;
+        line-height: 1.6;
+      }
+
+      .toast {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 12000;
+        pointer-events: none;
+      }
+      .toast > div {
+        padding: 10px 16px;
+        border-radius: 12px;
+        background: rgba(0, 0, 0, 0.55);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35),
+          0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+        font-weight: 800;
+        font-size: clamp(18px, 3vw, 28px);
+        letter-spacing: 0.4px;
+        animation: toastPulse 700ms ease-in-out infinite;
+      }
+      @keyframes toastPulse {
+        0% {
+          transform: scale(0.92);
+        }
+        50% {
+          transform: scale(1.08);
+        }
+        100% {
+          transform: scale(0.92);
+        }
+      }
+
+      .hidden {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="game-wrap" id="game">
+      <div class="scene">
+        <!-- Diagonal Rod: center-right -->
+        <div class="rodWrap" id="rodWrap">
+          <svg id="rod" width="260" height="260" viewBox="0 0 260 260">
+            <!-- blank menuju tip di kiri -->
+            <rect x="20" y="130" width="95" height="6" rx="3" fill="#b78a55" />
+            <circle id="rodTip" cx="20" cy="133" r="2" fill="#ffffff00" />
+            <!-- handle di kanan -->
+            <rect   
+              x="120"
+              y="128"
+              width="110"
+              height="10"
+              rx="5"
+              fill="#b78a55"
+            />
+            <circle id="reel" cx="200" cy="133" r="12" fill="#d4b47d" />
+          </svg>
+        </div>
+
+        <!-- Legacy vertical line (hidden for visuals, kept for API) -->
+        <div id="line"></div>
+
+        <!-- Hook end-point and dynamic SVG path line -->
+        <svg class="line-svg" id="lineSvg" width="100%" height="100%">
+          <path id="linePath" d="" />
+        </svg>
+        <div class="hook" id="hook" style="left: 0; top: 0"></div>
+      </div>
+
+      <!-- Start overlay -->
+      <div class="overlay" id="startOverlay">
+        <div class="title">Fishing Book Hunt</div>
+        <button class="btn" id="startBtn">Start</button>
+      </div>
+
+      <!-- Water & splash -->
+      <div class="water"><div class="splash-layer" id="splashLayer"></div></div>
+
+      <!-- Toast bite notice -->
+      <div class="toast" id="biteToast"><div>Umpan Ditangkap</div></div>
+
+      <!-- HUD mini-game (backend-compatible IDs) -->
+      <div class="hud hidden" id="hud">
+        <div class="bar" aria-label="progress">
+          <div id="progressFill" style="width: 30%"></div>
+        </div>
+        <div class="indicator" id="indicator">
+          <div class="target" id="target"></div>
+          <div class="stick" id="stick"></div>
+        </div>
+      </div>
+
+      <div class="book" id="book"></div>
+      <div class="msg fail" id="failMsg">Gagal menangkap buku</div>
+
+      <div class="modal" id="modal">
+        <div class="sheet">
+          <header>
+            <h3 id="modalTitle">Halaman Buku</h3>
+            <div>
+              <button class="btn" id="restartBtn">Mulai Ulang</button>
+              <button
+                class="btn"
+                id="closeModal"
+                style="background: #222; color: #fff"
+              >
+                Tutup
+              </button>
+            </div>
+          </header>
+          <div class="content" id="modalContent"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // ============================
+      // State & elements (backend-compatible)
+      // ============================
+      const game = document.getElementById("game");
+      const startOverlay = document.getElementById("startOverlay");
+      const startBtn = document.getElementById("startBtn");
+      const hud = document.getElementById("hud");
+      const progressFill = document.getElementById("progressFill");
+      const indicator = document.getElementById("indicator");
+      const targetEl = document.getElementById("target");
+      const stickEl = document.getElementById("stick");
+      const book = document.getElementById("book");
+      const failMsg = document.getElementById("failMsg");
+      const modal = document.getElementById("modal");
+      const closeModal = document.getElementById("closeModal");
+      const restartBtn = document.getElementById("restartBtn");
+      const modalTitle = document.getElementById("modalTitle");
+      const modalContent = document.getElementById("modalContent");
+
+      // Bite toast
+      const biteToast = document.getElementById("biteToast");
+
+      const rod = document.getElementById("rod");
+      const reel = document.getElementById("reel");
+      const line = document.getElementById("line"); // legacy hidden visual
+      const hook = document.getElementById("hook");
+
+      // New elements for always-connected line
+      const rodTip = document.getElementById("rodTip");
+      const linePath = document.getElementById("linePath");
+      const splashLayer = document.getElementById("splashLayer");
+
+      const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+
+      const State = {
+        IDLE: "idle",
+        CASTING: "casting",
+        WAITING: "waiting",
+        MINI: "mini",
+        SUCCESS: "success",
+        FAIL: "fail",
+      };
+      let state = State.IDLE;
+
+      // Indicator model in [0..1] coordinate space
+      let target = { x: 0.6, w: 0.18, v: 0.18, dir: 1, jitter: 1 };
+      let stick = { x: 0.3, vLeft: -0.22, vRight: 0.55, pressed: false };
+      let progress = 0.3; // initial 30%
+
+      // Timing
+      let rafId = null;
+      let lastT = 0;
+      let idleRippleEl = null;
+
+      // Input handlers (mouse + touch)
+      const onPress = () => (stick.pressed = true);
+      const onRelease = () => (stick.pressed = false);
+      game.addEventListener("mousedown", onPress);
+      game.addEventListener("mouseup", onRelease);
+      game.addEventListener("mouseleave", onRelease);
+      game.addEventListener(
+        "touchstart",
+        (e) => {
+          e.preventDefault();
+          onPress();
+        },
+        { passive: false }
+      );
+      game.addEventListener(
+        "touchend",
+        (e) => {
+          e.preventDefault();
+          onRelease();
+        },
+        { passive: false }
+      );
+
+      // Start flow
+      startBtn.addEventListener("click", startGame);
+      closeModal.addEventListener(
+        "click",
+        () => (modal.style.display = "none")
+      );
+      restartBtn.addEventListener("click", () => {
+        modal.style.display = "none";
+        resetAll();
+      });
+      book.addEventListener("click", () => {
+        openBookPage();
+      });
+
+      function getRodTip() {
+        const tipRect = rodTip.getBoundingClientRect();
+        const box = game.getBoundingClientRect();
+        return { x: tipRect.left - box.left, y: tipRect.top - box.top };
+      }
+      function setLineToHook() {
+        const tip = getRodTip();
+        const h = hook.getBoundingClientRect();
+        const box = game.getBoundingClientRect();
+        const hx = h.left - box.left + 8,
+          hy = h.top - box.top + 8;
+        const mx = (tip.x + hx) / 2,
+          my = Math.max(tip.y, hy) + 36; // sag
+        linePath.setAttribute(
+          "d",
+          `M ${tip.x} ${tip.y} Q ${mx} ${my} ${hx} ${hy}`
+        );
+      }
+
+      function startGame() {
+        if (state !== State.IDLE) return;
+        startOverlay.style.display = "none";
+        // Randomize target X in water area 12%..72%
+        const nx = Math.random() * 0.6 + 0.12;
+        animateCastTo(nx);
+      }
+
+      // Casting now uses rod tip as start and keeps path connected
+      function animateCastTo(nx) {
+        state = State.CASTING;
+        const wrapRect = game.getBoundingClientRect();
+        const targetXpx = nx * wrapRect.width;
+        const tip = getRodTip();
+
+        // Mulai dari ujung pancing
+        hook.style.left = tip.x + "px";
+        hook.style.top = tip.y + "px";
+        setLineToHook();
+
+        // Jatuh tepat di garis air
+        const waterTop = wrapRect.height * (1 - 0.4); // sesuai tinggi .water 40%
+        const endY = waterTop - 8; // kompensasi pusat kail
+
+        const startX = tip.x,
+          startY = tip.y;
+        const dx = targetXpx - startX;
+        const dy = endY - startY;
+        const duration = 900;
+        const t0 = performance.now();
+
+        function tick(now) {
+          const t = clamp((now - t0) / duration, 0, 1);
+          const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; // easeInOutQuad
+          const curX = startX + dx * ease;
+          // Arc memudar agar akhir menempel di garis air
+          const arcAmp = 70;
+          const arc = Math.sin(t * Math.PI) * arcAmp * (1 - t);
+          const curY = startY + dy * ease - arc;
+
+          hook.style.left = curX + "px";
+          hook.style.top = curY + "px";
+          setLineToHook();
+
+          if (t < 1) {
+            requestAnimationFrame(tick);
+          } else {
+            hook.style.top = endY + "px"; // snap akhir
+            setLineToHook();
+            makeSplash(curX);
+            state = State.WAITING;
+            const waitMs = 5000 + Math.floor(Math.random() * 5000);
+            setTimeout(() => {
+              showBiteToast(openMiniGame);
+            }, waitMs);
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function makeSplash(x) {
+        for (let i = 0; i < 2; i++) {
+          const ring = document.createElement("div");
+          ring.className = "splash-ring";
+          ring.style.left = x + "px";
+          ring.style.animationDelay = i * 120 + "ms";
+          splashLayer.appendChild(ring);
+          ring.addEventListener("animationend", () => ring.remove());
+        }
+      }
+
+      function showBiteToast(next) {
+        // tampil 2 detik dengan animasi pulse
+        biteToast.style.display = "flex";
+        setTimeout(() => {
+          biteToast.style.display = "none";
+          if (typeof next === "function") next();
+        }, 2000);
+      }
+
+      function openMiniGame() {
+        if (state !== State.WAITING) return;
+        hud.classList.remove("hidden");
+        state = State.MINI;
+        progress = 0.3;
+        updateProgress();
+        // randomize initial positions
+        target.x = Math.random() * 0.7 + 0.15; // keep inside
+        target.w = clamp(0.15 + Math.random() * 0.1, 0.12, 0.22);
+        target.v = 0.2 + Math.random() * 0.2; // speed 0.2..0.4
+        target.dir = Math.random() < 0.5 ? -1 : 1;
+        stick.x = Math.random() * 0.8 + 0.1;
+        loop(performance.now());
+      }
+
+      function loop(now) {
+        if (state !== State.MINI) {
+          cancelAnimationFrame(rafId);
+          return;
+        }
+        const dt = lastT ? (now - lastT) / 1000 : 1 / 60;
+        lastT = now;
+
+        target.x += target.dir * target.v * dt;
+        const halfW = target.w / 2;
+        if (target.x < halfW) {
+          target.x = halfW;
+          target.dir = 1;
+        }
+        if (target.x > 1 - halfW) {
+          target.x = 1 - halfW;
+          target.dir = -1;
+        }
+        if (Math.random() < 0.01) {
+          target.dir *= -1;
+        }
+
+        const v = stick.pressed ? stick.vRight : stick.vLeft; // vLeft is negative
+        stick.x = clamp(stick.x + v * dt, 0, 1);
+
+        const inside = Math.abs(stick.x - target.x) <= halfW;
+        const rateUp = 0.25;
+        const rateDown = 0.18;
+        progress = clamp(progress + (inside ? rateUp : -rateDown) * dt, 0, 1);
+        updateProgress();
+
+        renderIndicator();
+
+        if (progress >= 1) {
+          onSuccess();
+          return;
+        }
+        if (progress <= 0) {
+          onFail();
+          return;
+        }
+
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function renderIndicator() {
+        const rect = indicator.getBoundingClientRect();
+        const w = rect.width;
+        const tW = Math.max(rect.width * target.w, 60);
+        const tX = clamp(target.x * w - tW / 2, 0, w - tW);
+        targetEl.style.left = tX + "px";
+        targetEl.style.width = tW + "px";
+        const sX = clamp(stick.x * w - 4, 0, w - 8);
+        stickEl.style.left = sX + "px";
+      }
+
+      function updateProgress() {
+        progressFill.style.width = Math.round(progress * 100) + "%";
+      }
+
+      function onSuccess() {
+        state = State.SUCCESS;
+        hud.classList.add("hidden");
+        book.style.display = "flex";
+        book.classList.remove("bounce");
+        void book.offsetWidth;
+        book.classList.add("bounce");
+      }
+      function onFail() {
+        state = State.FAIL;
+        hud.classList.add("hidden");
+        failMsg.style.display = "flex";
+        setTimeout(() => {
+          game.addEventListener("click", resetAll, { once: true });
+        }, 300);
+      }
+
+      function resetAll() {
+        hud.classList.add("hidden");
+        progress = 0.3;
+        updateProgress();
+        book.style.display = "none";
+        failMsg.style.display = "none";
+        modal.style.display = "none";
+        startOverlay.style.display = "flex";
+        lastT = 0;
+        cancelAnimationFrame(rafId);
+        // Kail balik ke ujung pancing dan tali disambungkan
+        const tip = getRodTip();
+        hook.style.left = tip.x + "px";
+        hook.style.top = tip.y + "px";
+        setLineToHook();
+        state = State.IDLE;
+      }
+
+      // ============================
+      // Book Page Content
+      // ============================
+      function openBookPage() {
+        const showLesson = Math.random() < 0.6; // 60% materi
+        modalTitle.textContent = showLesson
+          ? "Materi SMK Kelas 12 (Ringkas)"
+          : "Kata-Kata Motivasi";
+        modalContent.innerHTML = showLesson ? lessonHTML() : motivasiHTML();
+        modal.style.display = "flex";
+      }
+      function lessonHTML() {
+        return `
+    <h4>Matematika: Turunan Dasar</h4>
+    <p>Jika f(x) = ax^n maka f'(x) = a·n·x^{n-1}. Contoh: f(x)=3x^2 ⇒ f'(x)=6x.</p>
+    <h4>Fisika: Hukum Ohm</h4>
+    <p>V = I·R. Satuan: V, A, Ω. Contoh: I = 2A, R = 5Ω ⇒ V = 10V.</p>
+    <h4>Produktif RPL: HTTP Status</h4>
+    <ul><li>200 OK</li><li>201 Created</li><li>400 Bad Request</li><li>401 Unauthorized</li><li>500 Internal Server Error</li></ul>
+  `;
+      }
+      function motivasiHTML() {
+        const quotes = [
+          "Kedisiplinan hari ini adalah kebebasan besok.",
+          "Kemajuan kecil yang konsisten lebih kuat daripada lompatan sesekali.",
+          "Fokus pada proses. Hasil mengikuti.",
+          "Tujuan jelas, langkah sederhana, eksekusi tegas.",
+          "Kerjakan yang penting dulu, bukan yang mudah.",
+        ];
+        return `
+    <p style="font-size:18px">${
+      quotes[Math.floor(Math.random() * quotes.length)]
+    }</p>
+    <p>Tekan Mulai Ulang untuk mencoba lagi.</p>
+  `;
+      }
+
+      // Keep line connected on resize
+      window.addEventListener("resize", () => {
+        if (state === State.IDLE || state === State.WAITING) {
+          setLineToHook();
+        }
+      });
+
+      // Initial render
+      (function init() {
+        resetAll();
+        renderIndicator();
+      })();
+    </script>
+  </body>
+</html>
